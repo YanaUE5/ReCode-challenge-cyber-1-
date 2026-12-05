@@ -1,0 +1,49 @@
+kmng@DESKTOP-L2M3GA2:~/recode$ cat << 'EOF' | python3 firewall_rule_analyzer.py -
+> *filter
+> :INPUT DROP [0:0]
+> :FORWARD DROP [0:0]
+> :OUTPUT ACCEPT [0:0]
+> -A INPUT -p tcp --dport 22 -j ACCEPT
+> -A INPUT -p tcp --dport 3389 -j ACCEPT
+> -A INPUT -p tcp --dport 3389 -j ACCEPT
+> COMMIT
+> EOF
+FIREWALL RULE ANALYZER
+==============================================================================
+File      : <stdin>
+Rules     : 3 parsed | 0 skipped (of 8 lines)
+Findings  : 3  (HIGH 2, MEDIUM 0, LOW 1)
+By type   : risky port 2 | duplicate 1 | conflict 0
+Policies  : filter/FORWARD=DROP  filter/INPUT=DROP  filter/OUTPUT=ACCEPT
+------------------------------------------------------------------------------
+[1] FINDINGS
+  F1  [HIGH] RISKY PORT  (L6)
+      Risky port 3389 (RDP) accepted from anyone on filter/INPUT
+      rule : L6  -A INPUT -p tcp --dport 3389 -j ACCEPT
+      why  : RDP is heavily brute-forced and has had wormable vulnerabilities.
+      fix  : Add -s <trusted CIDR> (management subnet / VPN / bastion) or
+             remove the rule; never expose it to the whole internet.
+
+  F2  [HIGH] RISKY PORT  (L7)
+      Risky port 3389 (RDP) accepted from anyone on filter/INPUT
+      rule : L7  -A INPUT -p tcp --dport 3389 -j ACCEPT
+      why  : RDP is heavily brute-forced and has had wormable vulnerabilities.
+      fix  : Add -s <trusted CIDR> (management subnet / VPN / bastion) or
+             remove the rule; never expose it to the whole internet.
+
+  F3  [LOW] DUPLICATE  (L6, L7)
+      ACCEPT rule written 2x on filter/INPUT: tcp/3389 from ANY
+      rule : L6  -A INPUT -p tcp --dport 3389 -j ACCEPT
+      rule : L7  -A INPUT -p tcp --dport 3389 -j ACCEPT
+      why  : Identical rules add noise, hide intent and drift apart when only
+             one copy is edited later.
+      fix  : Keep L6 and delete L7.
+
+[2] RULE GROUPS (by port)
+  filter/INPUT  (policy DROP)
+    22 (ssh)  - 1 rule
+      L5    ACCEPT  tcp   ANY
+    3389 (rdp)  - 2 rules
+      L6    ACCEPT  tcp   ANY  <- F1,F3
+      L7    ACCEPT  tcp   ANY  <- F2,F3
+==============================================================================

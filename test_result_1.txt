@@ -1,0 +1,151 @@
+kmng@DESKTOP-L2M3GA2:~/recode$ python3 firewall_rule_analyzer.py rules_sample.txt
+FIREWALL RULE ANALYZER
+==============================================================================
+File      : rules_sample.txt
+Rules     : 57 parsed | 0 skipped (of 64 lines)
+Findings  : 5  (HIGH 3, MEDIUM 0, LOW 2)
+By type   : risky port 2 | duplicate 2 | conflict 1
+Policies  : filter/FORWARD=DROP  filter/INPUT=DROP  filter/OUTPUT=ACCEPT
+------------------------------------------------------------------------------
+[1] FINDINGS
+  F1  [HIGH] RISKY PORT  (L11)
+      Risky port 3389 (RDP) accepted from anyone on filter/INPUT
+      rule : L11  -A INPUT -p tcp -m tcp --dport 3389 -j ACCEPT
+      why  : RDP is heavily brute-forced and has had wormable vulnerabilities.
+      fix  : Add -s <trusted CIDR> (management subnet / VPN / bastion) or
+             remove the rule; never expose it to the whole internet.
+
+  F2  [HIGH] CONFLICT  (L22, L36)
+      Same traffic is both ACCEPTed and blocked on filter/INPUT: tcp/9418 from
+      203.0.113.25/32
+      rule : L22  -A INPUT -s 203.0.113.25/32 -p tcp -m tcp --dport 9418 -j
+             ACCEPT
+      rule : L36  -A INPUT -s 203.0.113.25/32 -p tcp -m tcp --dport 9418 -j
+             DROP
+      note : First match wins: L22 ACCEPT applies, so L36 DROP never takes
+             effect and the traffic is OPEN.
+      why  : Contradictory rules mean the written intent and the real
+             behaviour differ; only the first matching rule is ever evaluated.
+      fix  : Decide which behaviour is intended, delete the contradicting rule
+             and keep the remaining one in the right position.
+
+  F3  [HIGH] RISKY PORT  (L35)
+      Risky port 1433 (MSSQL) accepted from anyone on filter/INPUT
+      rule : L35  -A INPUT -p tcp -m tcp --dport 1433 -j ACCEPT
+      why  : A database engine should never face untrusted networks.
+      fix  : Add -s <trusted CIDR> (management subnet / VPN / bastion) or
+             remove the rule; never expose it to the whole internet.
+
+  F4  [LOW] DUPLICATE  (L20, L39)
+      ACCEPT rule written 2x on filter/INPUT: tcp/2049 from 203.0.113.4/32
+      rule : L20  -A INPUT -s 203.0.113.4/32 -p tcp -m tcp --dport 2049 -j
+             ACCEPT
+      rule : L39  -A INPUT -s 203.0.113.4/32 -p tcp -m tcp --dport 2049 -j
+             ACCEPT
+      why  : Identical rules add noise, hide intent and drift apart when only
+             one copy is edited later.
+      fix  : Keep L20 and delete L39.
+
+  F5  [LOW] DUPLICATE  (L51, L62)
+      ACCEPT rule written 2x on filter/INPUT: tcp/25 from 198.51.100.27/32
+      rule : L51  -A INPUT -s 198.51.100.27/32 -p tcp -m tcp --dport 25 -j
+             ACCEPT
+      rule : L62  -A INPUT -s 198.51.100.27/32 -p tcp -m tcp --dport 25 -j
+             ACCEPT
+      why  : Identical rules add noise, hide intent and drift apart when only
+             one copy is edited later.
+      fix  : Keep L51 and delete L62.
+
+[2] RULE GROUPS (by port)
+  filter/INPUT  (policy DROP)
+    20 (ftp-data)  - 1 rule
+      L33   ACCEPT  tcp   192.0.2.0/24
+    21 (ftp)  - 1 rule
+      L41   DROP    udp   203.0.113.3/32
+    22 (ssh)  - 2 rules
+      L13   DROP    udp   203.0.113.32/32
+      L55   ACCEPT  tcp   198.51.100.4/32
+    25 (smtp)  - 5 rules
+      L15   DROP    tcp   203.0.113.12/32
+      L25   DROP    udp   198.51.100.28/32
+      L45   ACCEPT  tcp   198.51.100.5/32
+      L51   ACCEPT  tcp   198.51.100.27/32  <- F5
+      L62   ACCEPT  tcp   198.51.100.27/32  <- F5
+    53 (dns)  - 2 rules
+      L27   ACCEPT  tcp   203.0.113.34/32
+      L28   DROP    udp   198.51.100.15/32
+    80 (http)  - 1 rule
+      L12   DROP    tcp   203.0.113.35/32
+    143 (imap)  - 1 rule
+      L26   ACCEPT  tcp   203.0.113.2/32
+    445 (smb)  - 1 rule
+      L21   ACCEPT  tcp   198.51.100.28/32
+    465 (smtps)  - 1 rule
+      L43   DROP    udp   198.51.100.32/32
+    587 (submission)  - 1 rule
+      L52   DROP    tcp   203.0.113.35/32
+    993 (imaps)  - 2 rules
+      L9    DROP    udp   203.0.113.19/32
+      L30   DROP    udp   198.51.100.4/32
+    995 (pop3s)  - 1 rule
+      L34   ACCEPT  udp   203.0.113.23/32
+    1433 (mssql)  - 1 rule
+      L35   ACCEPT  tcp   ANY  <- F3
+    1521 (oracle)  - 2 rules
+      L29   DROP    udp   198.51.100.39/32
+      L47   ACCEPT  udp   198.51.100.33/32
+    2049 (nfs)  - 2 rules
+      L20   ACCEPT  tcp   203.0.113.4/32  <- F4
+      L39   ACCEPT  tcp   203.0.113.4/32  <- F4
+    2375 (docker-api)  - 1 rule
+      L61   ACCEPT  udp   198.51.100.17/32
+    3389 (rdp)  - 1 rule
+      L11   ACCEPT  tcp   ANY  <- F1
+    3690 (svn)  - 1 rule
+      L14   DROP    udp   198.51.100.10/32
+    4444  - 2 rules
+      L38   DROP    tcp   198.51.100.28/32
+      L60   DROP    udp   203.0.113.30/32
+    5000  - 1 rule
+      L10   DROP    udp   203.0.113.32/32
+    5672 (amqp)  - 2 rules
+      L24   ACCEPT  udp   198.51.100.17/32
+      L48   DROP    udp   198.51.100.18/32
+    5985 (winrm)  - 2 rules
+      L46   DROP    tcp   192.0.2.89/32
+      L53   ACCEPT  tcp   203.0.113.21/32
+    6379 (redis)  - 1 rule
+      L49   DROP    tcp   198.51.100.29/32
+    8080 (http-alt)  - 2 rules
+      L16   ACCEPT  udp   203.0.113.6/32
+      L59   DROP    udp   203.0.113.16/32
+    8443 (https-alt)  - 1 rule
+      L31   DROP    udp   198.51.100.14/32
+    8888  - 2 rules
+      L37   ACCEPT  tcp   203.0.113.40/32
+      L50   ACCEPT  tcp   203.0.113.20/32
+    9000  - 3 rules
+      L19   DROP    tcp   203.0.113.33/32
+      L32   ACCEPT  tcp   203.0.113.35/32
+      L56   DROP    udp   203.0.113.38/32
+    9001  - 2 rules
+      L8    DROP    udp   203.0.113.25/32
+      L57   ACCEPT  tcp   203.0.113.8/32
+    9090  - 1 rule
+      L17   DROP    udp   203.0.113.40/32
+    9200 (elasticsearch)  - 3 rules
+      L18   ACCEPT  udp   203.0.113.8/32
+      L40   ACCEPT  udp   198.51.100.26/32
+      L44   ACCEPT  tcp   198.51.100.33/32
+    9418 (git)  - 4 rules
+      L22   ACCEPT  tcp   203.0.113.25/32  <- F2
+      L36   DROP    tcp   203.0.113.25/32  <- F2
+      L42   DROP    udp   203.0.113.30/32
+      L54   ACCEPT  udp   198.51.100.17/32
+    30000:40000  - 1 rule
+      L58   ACCEPT  tcp   203.0.113.11/32
+    (no port / all ports)  - 3 rules
+      L6    ACCEPT  all   ANY
+      L7    ACCEPT  all   ANY
+      L23   ACCEPT  tcp   192.0.2.89/32
+==============================================================================
